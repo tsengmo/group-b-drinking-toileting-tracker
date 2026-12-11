@@ -1,0 +1,29 @@
+[
+  {
+    "caseId": "Case_A01",
+    "cupId": "cup01",
+    "drinkMl": 950,
+    "waterGoalMl": 1200,
+    "hydrationPct": 79,
+    "hydrationAlert": "達標／正常",
+    "toiletCount": 2,
+    "mealCount": 1,
+    "alertDrafts": []
+  },
+  {
+    "caseId": "Case_A02",
+    "cupId": "cup02",
+    "drinkMl": 420,
+    "waterGoalMl": 1000,
+    "hydrationPct": 42,
+    "hydrationAlert": "飲水未達目標（建議提醒補水）",
+    "toiletCount": 1,
+    "mealCount": 0,
+    "alertDrafts": [
+      {
+        "time": "14:15",
+        "t1Draft": "14:15 Case_A02 觸發 T8 實體突發事件鍵，請照服員／護理師補充經過並審閱入檔（本內容為 AI 草擬稿）。"
+      }
+    ]
+  }
+]

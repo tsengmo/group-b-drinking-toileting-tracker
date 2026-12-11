@@ -1,0 +1,9 @@
+{
+  "name": "ltc-group-b-hydration-toilet-logger",
+  "version": "1.0.0",
+  "description": "Capstone B組：T7 智慧秤重杯墊 ＋ T8 一鍵事件紀錄器整合接收與儀表板",
+  "type": "module",
+  "scripts": {
+    "demo": "node scripts/runDemo.js"
+  }
+}

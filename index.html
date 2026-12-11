@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>B組 T7+T8 飲水與如廁一鍵紀錄儀表板（瀏覽器版）</title>
+  <style>
+    body { font-family: "Microsoft JhengHei", sans-serif; padding: 24px; background: #f8fafc; color: #1e293b; max-width: 960px; margin: 0 auto; }
+    h1 { color: #1f4e78; }
+    h2 { color: #1f4e78; margin-top: 28px; }
+    .note { background: #fff7ed; border-left: 4px solid #ea580c; padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 14px; }
+    th { background: #1f4e78; color: #fff; }
+    .panel { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    label { display: inline-block; margin: 4px 12px 4px 0; font-size: 14px; }
+    input, select { padding: 6px 8px; font-size: 14px; border: 1px solid #cbd5e1; border-radius: 4px; }
+    button { padding: 8px 16px; font-size: 14px; border: none; border-radius: 4px; background: #1f4e78; color: #fff; cursor: pointer; margin-right: 8px; }
+    button.secondary { background: #64748b; }
+    button:hover { opacity: .9; }
+    #log { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 13px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; }
+    .ok { color: #166534; font-weight: 600; }
+    .warn { color: #b91c1c; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Capstone B組：T7 智慧杯墊 ＋ T8 一鍵事件紀錄儀表板</h1>
+  <div class="note">每日飲水目標由護理師設定；突發事件草稿須由現場人員補充經過並審閱確認後方可入檔。系統僅作達成率提醒與次數統計，不做醫療診斷。</div>
+
+  <h2>即時儀表板</h2>
+  <div id="dashboard"></div>
+
+  <h2>輸入訊息（模擬 MQTT 接收）</h2>
+  <div class="panel">
+    <div>
+      <label>裝置：
+        <select id="device">
+          <option value="t7">T7 智慧杯墊（飲水量）</option>
+          <option value="t8">T8 一鍵事件紀錄器</option>
+        </select>
+      </label>
+    </div>
+    <div id="t7Fields">
+      <label>杯墊代號：<input id="cupId" value="cup01" size="8" /></label>
+      <label>飲水量 (ml)：<input id="ml" type="number" value="350" min="0" size="8" /></label>
+    </div>
+    <div id="t8Fields" style="display:none">
+      <label>長輩代號：<input id="code" value="01" size="6" /></label>
+      <label>事件：
+        <select id="ev">
+          <option value="toilet">如廁 (toilet)</option>
+          <option value="meal">進食 (meal)</option>
+          <option value="alert">突發事件 (alert)</option>
+          <option value="clear">歸零 (clear)</option>
+        </select>
+      </label>
+      <label>時間：<input id="time" value="15:30" size="8" /></label>
+    </div>
+    <div style="margin-top:12px">
+      <button id="sendBtn">送出訊息</button>
+      <button id="demoBtn" class="secondary">載入示範訊息</button>
+      <button id="resetBtn" class="secondary">重設</button>
+    </div>
+  </div>
+
+  <h2>操作紀錄</h2>
+  <div id="log"></div>
+
+  <script>
+    // ===== 以下核心邏輯改寫自 src/bGroupAggregator.js（移除 Node/ES Module 語法，改為瀏覽器可用）=====
+    class BGroupAggregator {
+      constructor(elderProfiles = []) {
+        this.byCup = new Map();
+        this.byCode = new Map();
+        this.records = new Map();
+        for (const p of elderProfiles) {
+          const state = { ...p, drinkMl: 0, toiletCount: 0, mealCount: 0, alerts: [] };
+          this.byCup.set(p.cupId, state);
+          this.byCode.set(p.code, state);
+          this.records.set(p.caseId, state);
+        }
+      }
+      // 處理 T7 MQTT 訊息：topic = t7/drink/<cupId>, payload = {"ml": 350}
+      ingestT7Drink(cupId, payload) {
+        const state = this.byCup.get(cupId);
+        if (!state) return null;
+        state.drinkMl = Number(payload.ml || 0);
+        return state;
+      }
+      // 處理 T8 MQTT 訊息：topic = t8/event, payload = {"code":"01","ev":"toilet","time":"10:15"}
+      ingestT8Event(payload) {
+        const state = this.byCode.get(payload.code);
+        if (!state) return null;
+        if (payload.ev === 'toilet') state.toiletCount += 1;
+        else if (payload.ev === 'meal') state.mealCount += 1;
+        else if (payload.ev === 'alert') {
+          state.alerts.push({
+            time: payload.time,
+            t1Draft: `${payload.time} ${state.caseId} 觸發 T8 實體突發事件鍵，請照服員／護理師補充經過並審閱入檔（本內容為 AI 草擬稿）。`
+          });
+        } else if (payload.ev === 'clear') {
+          state.toiletCount = 0;
+          state.mealCount = 0;
+        }
+        return state;
+      }
+      getSummary() {
+        return Array.from(this.records.values()).map((s) => {
+          const pct = Math.round((s.drinkMl / Math.max(1, s.waterGoalMl)) * 100);
+          return {
+            caseId: s.caseId,
+            cupId: s.cupId,
+            drinkMl: s.drinkMl,
+            waterGoalMl: s.waterGoalMl,
+            hydrationPct: pct,
+            hydrationAlert: pct < 70 ? '飲水未達目標（建議提醒補水）' : '達標／正常',
+            toiletCount: s.toiletCount,
+            mealCount: s.mealCount,
+            alertDrafts: s.alerts
+          };
+        });
+      }
+    }
+
+    // ===== 內嵌資料：data/exports/2026-12-09_B組T7+T8整合紀錄.json（示範執行結果）=====
+    const initialSummary = [
+      { "caseId": "Case_A01", "cupId": "cup01", "drinkMl": 950, "waterGoalMl": 1200, "hydrationPct": 79, "hydrationAlert": "達標／正常", "toiletCount": 2, "mealCount": 1, "alertDrafts": [] },
+      { "caseId": "Case_A02", "cupId": "cup02", "drinkMl": 420, "waterGoalMl": 1000, "hydrationPct": 42, "hydrationAlert": "飲水未達目標（建議提醒補水）", "toiletCount": 1, "mealCount": 0, "alertDrafts": [{ "time": "14:15", "t1Draft": "14:15 Case_A02 觸發 T8 實體突發事件鍵，請照服員／護理師補充經過並審閱入檔（本內容為 AI 草擬稿）。" }] }
+    ];
+
+    // ===== 示範訊息：與 scripts/runDemo.js 相同 =====
+    const demoMessages = [
+      { type: 't7', cupId: 'cup01', payload: { ml: 950 } },
+      { type: 't7', cupId: 'cup02', payload: { ml: 420 } },
+      { type: 't8', payload: { code: '01', ev: 'toilet', time: '09:40' } },
+      { type: 't8', payload: { code: '01', ev: 'toilet', time: '13:20' } },
+      { type: 't8', payload: { code: '01', ev: 'meal', time: '12:00' } },
+      { type: 't8', payload: { code: '02', ev: 'toilet', time: '10:50' } },
+      { type: 't8', payload: { code: '02', ev: 'alert', time: '14:15' } }
+    ];
+
+    const profiles = [
+      { code: '01', caseId: 'Case_A01', cupId: 'cup01', waterGoalMl: 1200 },
+      { code: '02', caseId: 'Case_A02', cupId: 'cup02', waterGoalMl: 1000 }
+    ];
+
+    let agg;
+    const $ = (id) => document.getElementById(id);
+
+    function log(msg) {
+      const el = $('log');
+      el.textContent += msg + '\n';
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function render() {
+      const summary = agg.getSummary();
+      const rows = summary.map((s) => `<tr>
+        <td><strong>${s.caseId}</strong> (${s.cupId})</td>
+        <td>${s.drinkMl} / ${s.waterGoalMl} ml (${s.hydrationPct}%)</td>
+        <td class="${s.hydrationPct < 70 ? 'warn' : 'ok'}">${s.hydrationAlert}</td>
+        <td>${s.toiletCount} 次</td>
+        <td>${s.mealCount} 次</td>
+        <td>${s.alertDrafts.length > 0 ? s.alertDrafts.map((a) => a.t1Draft).join('<br>') : '無'}</td>
+      </tr>`).join('');
+      $('dashboard').innerHTML = `<table>
+        <thead><tr><th>長輩代號 (杯墊)</th><th>飲水累積 / 目標</th><th>飲水提醒</th><th>如廁次數</th><th>進食次數</th><th>T8 突發事件連動 T1 草稿</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    }
+
+    function applyMessage(m) {
+      if (m.type === 't7') {
+        const s = agg.ingestT7Drink(m.cupId, m.payload);
+        log(s ? `T7 t7/drink/${m.cupId} → ${s.caseId} 飲水量 ${m.payload.ml} ml` : `T7 未知杯墊代號：${m.cupId}`);
+      } else {
+        const s = agg.ingestT8Event(m.payload);
+        log(s ? `T8 t8/event → ${s.caseId} 事件 ${m.payload.ev}（${m.payload.time}）` : `T8 未知長輩代號：${m.payload.code}`);
+      }
+      render();
+    }
+
+    function initFromInitialSummary() {
+      agg = new BGroupAggregator(profiles);
+      // 還原內嵌的 2026-12-09 整合紀錄：直接寫入各長輩狀態
+      for (const s of initialSummary) {
+        const state = agg.byCup.get(s.cupId);
+        if (!state) continue;
+        state.drinkMl = s.drinkMl;
+        state.toiletCount = s.toiletCount;
+        state.mealCount = s.mealCount;
+        state.alerts = s.alertDrafts.map((a) => ({ time: a.time, t1Draft: a.t1Draft }));
+      }
+      render();
+    }
+
+    $('device').addEventListener('change', (e) => {
+      const isT7 = e.target.value === 't7';
+      $('t7Fields').style.display = isT7 ? '' : 'none';
+      $('t8Fields').style.display = isT7 ? 'none' : '';
+    });
+
+    $('sendBtn').addEventListener('click', () => {
+      if ($('device').value === 't7') {
+        applyMessage({ type: 't7', cupId: $('cupId').value.trim(), payload: { ml: Number($('ml').value) } });
+      } else {
+        applyMessage({ type: 't8', payload: { code: $('code').value.trim(), ev: $('ev').value, time: $('time').value.trim() } });
+      }
+    });
+
+    $('demoBtn').addEventListener('click', () => {
+      agg = new BGroupAggregator(profiles);
+      log('--- 載入示範訊息（與 scripts/runDemo.js 相同）---');
+      demoMessages.forEach(applyMessage);
+    });
+
+    $('resetBtn').addEventListener('click', () => {
+      $('log').textContent = '';
+      initFromInitialSummary();
+      log('已重設為 2026-12-09 整合紀錄。');
+    });
+
+    initFromInitialSummary();
+    log('已載入 2026-12-09 整合紀錄（Case_A01、Case_A02）。');
+  </script>
+</body>
+</html>
