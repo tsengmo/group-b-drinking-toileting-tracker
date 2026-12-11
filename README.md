@@ -55,3 +55,4 @@ npm run demo
 - JavaScript（ES Module，Node.js 18+）
 - Node.js 內建模組（`node:fs`、`node:path`、`node:url`，僅示範腳本使用）
 - 無外部依賴；瀏覽器版為純 HTML + CSS + JavaScript，不需建置步驟
+
