@@ -14,7 +14,7 @@ Capstone B 組整合專案：T7 智慧秤重杯墊（飲水量）＋ T8 一鍵�
 | `index.html` | 瀏覽器版：不需安裝 Node，直接用瀏覽器開啟即可互動操作（輸入 T7／T8 訊息、查看即時儀表板） |
 | `data/exports/2026-12-09_B組T7+T8整合紀錄.json` | 2026-12-09 示範執行產生的摘要 JSON |
 | `data/exports/b_group_dashboard.html` | 2026-12-09 示範執行產生的靜態儀表板 HTML |
-| `docs/程式及步驟.docx` | 程式說明與操作步驟文件 |
+| `docs/程式及步驟.md` | 程式說明與操作步驟文件 |
 
 ## 使用方式 / 安裝步驟
 
