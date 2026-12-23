@@ -56,3 +56,7 @@ npm run demo
 - Node.js 內建模組（`node:fs`、`node:path`、`node:url`，僅示範腳本使用）
 - 無外部依賴；瀏覽器版為純 HTML + CSS + JavaScript，不需建置步驟
 
+## 展示與下載
+
+- 線上展示（GitHub Pages）：https://tsengmo.github.io/group-b-drinking-toileting-tracker/
+- 下載最新版（APK／EXE）：https://github.com/tsengmo/group-b-drinking-toileting-tracker/releases/latest
